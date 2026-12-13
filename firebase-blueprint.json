@@ -1,0 +1,314 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Public profile of an A.V.I. community member without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nickname": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "empireId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "empireName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member", "council_o7"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "nickname", "avatarUrl", "bio", "empireId", "empireName", "role", "status", "joinedAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Private PII for user authentication and Council O7 moderation review.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Empire": {
+      "title": "Empire",
+      "description": "A Great Empire belonging to the A.V.I. Alliance, managed exclusively by Council O7.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "crestUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "leaderName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 3000
+        },
+        "rules": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "features": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "membersList": {
+          "type": "array",
+          "description": "Bounded list of empire members up to 100 entries."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "crestUrl", "leaderName", "description", "rules", "features", "membersList", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ForumTopic": {
+      "title": "ForumTopic",
+      "description": "A discussion thread in one of the A.V.I. forum sections.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "section": {
+          "type": "string",
+          "enum": ["announcements", "diplomacy", "general", "proposals"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "content": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5000
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "authorEmpire": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "authorIsCouncil": {
+          "type": "boolean"
+        },
+        "isPinned": {
+          "type": "boolean"
+        },
+        "repliesCount": {
+          "type": "integer"
+        },
+        "likesCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "section", "title", "content", "authorId", "authorName", "authorEmpire", "authorIsCouncil", "isPinned", "repliesCount", "likesCount", "createdAt", "updatedAt"]
+    },
+    "ForumReply": {
+      "title": "ForumReply",
+      "description": "A reply within a forum topic, supporting safe structured quoting.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topicId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000
+        },
+        "quoteAuthor": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "quoteExcerpt": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "authorEmpire": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "authorIsCouncil": {
+          "type": "boolean"
+        },
+        "likesCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "topicId", "content", "quoteAuthor", "quoteExcerpt", "authorId", "authorName", "authorEmpire", "authorIsCouncil", "likesCount", "createdAt", "updatedAt"]
+    },
+    "ForumLike": {
+      "title": "ForumLike",
+      "description": "User reaction record for a forum topic or reply.",
+      "type": "object",
+      "properties": {
+        "targetType": {
+          "type": "string",
+          "enum": ["topic", "reply"]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "topicId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["targetType", "targetId", "topicId", "userId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/usersPublic/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "Public profiles of Alliance members (no PII)."
+    },
+    "/usersPrivate/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Private user PII isolated to owner and Council O7."
+    },
+    "/empires/{empireId}": {
+      "schema": { "$ref": "#/entities/Empire" },
+      "description": "Catalog of Great Empires in A.V.I., managed by Council O7."
+    },
+    "/forumTopics/{topicId}": {
+      "schema": { "$ref": "#/entities/ForumTopic" },
+      "description": "Forum topics across the 4 A.V.I. sections."
+    },
+    "/forumTopics/{topicId}/replies/{replyId}": {
+      "schema": { "$ref": "#/entities/ForumReply" },
+      "description": "Replies under each forum topic."
+    },
+    "/forumLikes/{likeId}": {
+      "schema": { "$ref": "#/entities/ForumLike" },
+      "description": "Likes on topics and replies keyed by {targetType}_{targetId}_{userId}."
+    }
+  }
+}

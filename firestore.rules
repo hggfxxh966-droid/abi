@@ -1,0 +1,407 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'hggfxxh966@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isCouncilO7() {
+      return isBootstrappedAdmin()
+        || (
+          isSignedIn()
+          && exists(/databases/$(database)/documents/usersPublic/$(request.auth.uid))
+          && get(/databases/$(database)/documents/usersPublic/$(request.auth.uid)).data.role == 'council_o7'
+          && get(/databases/$(database)/documents/usersPublic/$(request.auth.uid)).data.status == 'approved'
+        );
+    }
+
+    function isApprovedMember() {
+      return isCouncilO7()
+        || (
+          isSignedIn()
+          && exists(/databases/$(database)/documents/usersPublic/$(request.auth.uid))
+          && get(/databases/$(database)/documents/usersPublic/$(request.auth.uid)).data.status == 'approved'
+        );
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidUserPublic(data) {
+      return data.keys().hasAll([
+          'uid', 'nickname', 'avatarUrl', 'bio', 'empireId',
+          'empireName', 'role', 'status', 'joinedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'nickname', 'avatarUrl', 'bio', 'empireId',
+          'empireName', 'role', 'status', 'joinedAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 40
+        && data.avatarUrl is string && data.avatarUrl.size() <= 500
+        && data.bio is string && data.bio.size() <= 500
+        && data.empireId is string && data.empireId.size() <= 128
+        && data.empireName is string && data.empireName.size() <= 80
+        && data.role in ['member', 'council_o7']
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 254
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEmpire(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'crestUrl', 'leaderName', 'description',
+          'rules', 'features', 'membersList', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'crestUrl', 'leaderName', 'description',
+          'rules', 'features', 'membersList', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.crestUrl is string && data.crestUrl.size() <= 500
+        && data.leaderName is string && data.leaderName.size() >= 2 && data.leaderName.size() <= 60
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 3000
+        && data.rules is string && data.rules.size() <= 2000
+        && data.features is string && data.features.size() <= 1000
+        && data.membersList is list && data.membersList.size() <= 100
+        && (data.membersList.size() == 0 || (data.membersList[0] is string && data.membersList[0].size() <= 60))
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidForumTopic(data) {
+      return data.keys().hasAll([
+          'id', 'section', 'title', 'content', 'authorId', 'authorName',
+          'authorEmpire', 'authorIsCouncil', 'isPinned', 'repliesCount',
+          'likesCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'section', 'title', 'content', 'authorId', 'authorName',
+          'authorEmpire', 'authorIsCouncil', 'isPinned', 'repliesCount',
+          'likesCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.section in ['announcements', 'diplomacy', 'general', 'proposals']
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
+        && data.content is string && data.content.size() >= 5 && data.content.size() <= 5000
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 40
+        && data.authorEmpire is string && data.authorEmpire.size() <= 80
+        && data.authorIsCouncil is bool
+        && data.isPinned is bool
+        && data.repliesCount is int && data.repliesCount >= 0
+        && data.likesCount is int && data.likesCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidForumReply(data) {
+      return data.keys().hasAll([
+          'id', 'topicId', 'content', 'quoteAuthor', 'quoteExcerpt',
+          'authorId', 'authorName', 'authorEmpire', 'authorIsCouncil',
+          'likesCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'topicId', 'content', 'quoteAuthor', 'quoteExcerpt',
+          'authorId', 'authorName', 'authorEmpire', 'authorIsCouncil',
+          'likesCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.topicId)
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 3000
+        && data.quoteAuthor is string && data.quoteAuthor.size() <= 40
+        && data.quoteExcerpt is string && data.quoteExcerpt.size() <= 240
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 40
+        && data.authorEmpire is string && data.authorEmpire.size() <= 80
+        && data.authorIsCouncil is bool
+        && data.likesCount is int && data.likesCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidForumLike(data) {
+      return data.keys().hasAll(['targetType', 'targetId', 'topicId', 'userId', 'createdAt'])
+        && data.keys().hasOnly(['targetType', 'targetId', 'topicId', 'userId', 'createdAt'])
+        && data.targetType in ['topic', 'reply']
+        && isValidId(data.targetId)
+        && isValidId(data.topicId)
+        && isValidId(data.userId)
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Public Profiles (No PII)
+    match /usersPublic/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isApprovedMember());
+      allow list: if isCouncilO7() || (isApprovedMember() && resource.data.status == 'approved');
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserPublic(incoming())
+        && incoming().uid == userId
+        && isOwner(userId)
+        && incoming().joinedAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().empireId == '' || exists(/databases/$(database)/documents/empires/$(incoming().empireId)))
+        && (
+          isBootstrappedAdmin()
+          || (incoming().role == 'member' && incoming().status == 'pending')
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserPublic(incoming())
+        && incoming().uid == existing().uid
+        && incoming().joinedAt == existing().joinedAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().empireId == ''
+          || incoming().empireId == existing().empireId
+          || exists(/databases/$(database)/documents/empires/$(incoming().empireId))
+        )
+        && (
+          isCouncilO7()
+          || (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'nickname', 'avatarUrl', 'bio', 'empireId', 'empireName', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isCouncilO7();
+    }
+
+    // 2. Private User PII
+    match /usersPrivate/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isCouncilO7());
+      allow list: if isCouncilO7() || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserPrivate(incoming())
+        && isOwner(userId)
+        && incoming().uid == userId
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(userId) && isCouncilO7();
+    }
+
+    // 3. Empires Catalog (Council O7 Write Only)
+    match /empires/{empireId} {
+      allow get: if isValidId(empireId) && isApprovedMember();
+      allow list: if isApprovedMember();
+
+      allow create: if isCouncilO7()
+        && isValidId(empireId)
+        && isValidEmpire(incoming())
+        && incoming().id == empireId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isCouncilO7()
+        && isValidId(empireId)
+        && isValidEmpire(incoming())
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(empireId) && isCouncilO7();
+    }
+
+    // 4. Forum Topics
+    match /forumTopics/{topicId} {
+      allow get: if isValidId(topicId) && isApprovedMember();
+      allow list: if isApprovedMember();
+
+      allow create: if isApprovedMember()
+        && isValidId(topicId)
+        && isValidForumTopic(incoming())
+        && incoming().id == topicId
+        && incoming().authorId == request.auth.uid
+        && incoming().repliesCount == 0
+        && incoming().likesCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().section != 'announcements' || isCouncilO7())
+        && (!incoming().isPinned || isCouncilO7())
+        && (!incoming().authorIsCouncil || isCouncilO7());
+
+      allow update: if isApprovedMember()
+        && isValidId(topicId)
+        && isValidForumTopic(incoming())
+        && incoming().id == existing().id
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isCouncilO7()
+          || (
+            // Action: Author edits own topic content
+            existing().authorId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'updatedAt'])
+          )
+          || (
+            // Action: Approved member adds or removes reply atomically
+            incoming().diff(existing()).affectedKeys().hasOnly(['repliesCount', 'updatedAt'])
+            && (
+              incoming().repliesCount == existing().repliesCount + 1
+              || incoming().repliesCount == existing().repliesCount - 1
+            )
+          )
+          || (
+            // Action: Approved member toggles like atomically with forumLikes doc
+            incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+            && (
+              (
+                !exists(/databases/$(database)/documents/forumLikes/$('topic_' + topicId + '_' + request.auth.uid))
+                && existsAfter(/databases/$(database)/documents/forumLikes/$('topic_' + topicId + '_' + request.auth.uid))
+                && incoming().likesCount == existing().likesCount + 1
+              )
+              || (
+                exists(/databases/$(database)/documents/forumLikes/$('topic_' + topicId + '_' + request.auth.uid))
+                && !existsAfter(/databases/$(database)/documents/forumLikes/$('topic_' + topicId + '_' + request.auth.uid))
+                && incoming().likesCount == existing().likesCount - 1
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(topicId)
+        && isApprovedMember()
+        && (existing().authorId == request.auth.uid || isCouncilO7());
+
+      // 5. Forum Replies Subcollection (Master Gate on parent topic)
+      match /replies/{replyId} {
+        allow get: if isValidId(topicId) && isValidId(replyId) && isApprovedMember();
+        allow list: if isValidId(topicId)
+          && isApprovedMember()
+          && exists(/databases/$(database)/documents/forumTopics/$(topicId));
+
+        allow create: if isApprovedMember()
+          && isValidId(topicId)
+          && isValidId(replyId)
+          && exists(/databases/$(database)/documents/forumTopics/$(topicId))
+          && isValidForumReply(incoming())
+          && incoming().id == replyId
+          && incoming().topicId == topicId
+          && incoming().authorId == request.auth.uid
+          && incoming().likesCount == 0
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (!incoming().authorIsCouncil || isCouncilO7());
+
+        allow update: if isApprovedMember()
+          && isValidId(topicId)
+          && isValidId(replyId)
+          && exists(/databases/$(database)/documents/forumTopics/$(topicId))
+          && isValidForumReply(incoming())
+          && incoming().id == existing().id
+          && incoming().topicId == existing().topicId
+          && incoming().authorId == existing().authorId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isCouncilO7()
+            || (
+              existing().authorId == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'updatedAt'])
+            )
+            || (
+              incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+              && (
+                (
+                  !exists(/databases/$(database)/documents/forumLikes/$('reply_' + replyId + '_' + request.auth.uid))
+                  && existsAfter(/databases/$(database)/documents/forumLikes/$('reply_' + replyId + '_' + request.auth.uid))
+                  && incoming().likesCount == existing().likesCount + 1
+                )
+                || (
+                  exists(/databases/$(database)/documents/forumLikes/$('reply_' + replyId + '_' + request.auth.uid))
+                  && !existsAfter(/databases/$(database)/documents/forumLikes/$('reply_' + replyId + '_' + request.auth.uid))
+                  && incoming().likesCount == existing().likesCount - 1
+                )
+              )
+            )
+          );
+
+        allow delete: if isValidId(topicId)
+          && isValidId(replyId)
+          && isApprovedMember()
+          && (existing().authorId == request.auth.uid || isCouncilO7());
+      }
+    }
+
+    // 6. Forum Likes
+    match /forumLikes/{likeId} {
+      allow get: if isValidId(likeId) && isApprovedMember();
+      allow list: if isApprovedMember() && resource.data.userId == request.auth.uid;
+
+      allow create: if isApprovedMember()
+        && isValidId(likeId)
+        && isValidForumLike(incoming())
+        && incoming().userId == request.auth.uid
+        && likeId == incoming().targetType + '_' + incoming().targetId + '_' + request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          (
+            incoming().targetType == 'topic'
+            && exists(/databases/$(database)/documents/forumTopics/$(incoming().targetId))
+          )
+          || (
+            incoming().targetType == 'reply'
+            && exists(/databases/$(database)/documents/forumTopics/$(incoming().topicId)/replies/$(incoming().targetId))
+          )
+        );
+
+      allow update: if false;
+
+      allow delete: if isValidId(likeId)
+        && isApprovedMember()
+        && existing().userId == request.auth.uid;
+    }
+  }
+}
